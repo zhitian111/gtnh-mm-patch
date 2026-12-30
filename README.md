@@ -1,0 +1,73 @@
+# GTNH 2.8.4 物质操纵者复制补丁
+
+交付物是 **`build/matter-manipulator-0.0.51-GTNH.jar` 同名替换包**。联机时，负责规划和建造的是专用服。服务器替换 MM 即可启用这两条逻辑。单人世界由客户端内置服务器执行，因此单人使用时替换客户端 MM。没有修改网络消息、配置格式、GT、AE 或 ProjectRed。
+
+## 使用
+
+- 以 MK3 的复制模式选取已压印的电路装配线控制器。全量规划每台需要空白控制器 1 个和对应的电路压印 1 枚。物品按类型、子类型和完整 NBT 匹配，普通电路不能代替压印。直接备料时请准备空白控制器，带压印的整机不作为空白件使用。
+- 粘贴时调用本版本 GT 的单次压印逻辑。缺少正确压印时，已放好的空白控制器会保留。补料后在同一位置再次粘贴即可。增量规划只计缺件。控制槽中已有单枚匹配压印时优先使用它。遇到不同的永久压印或被其他物品占用的待压印槽，会提示并跳过。原机未压印时不会凭空生成压印。
+- 贴面线和逻辑门要有可附着的支撑面。把支撑方块一起选进来，MM 会先放支撑再放部件。框架线可以悬空。支持同格多部件，按实际掉落物计料，保留已有部件，空间冲突时跳过。重复粘贴不会替换占用相同位置的旧门，请先移除需要更换的旧门。
+- 支持 ProjectRed 贴面线、框架线、绝缘线、束线、逻辑门、部件灯和发光按钮。复制保留附件面、朝向、颜色和部件配置，重新计算连线。按钮支持普通实心侧墙。没有扩展到任意 ForgeMultipart 微方块、物流管、其他模组的部件或移动模式。混合格中只复制受支持的部件。
+- 沿用 MM 的移除模式与分批建造规则，整个选区没有事务回滚。建议先在空地使用不移除已有方块的模式。原客户端仍用原版预览，可能看不到 ProjectRed 线框。请以服务端材料清单和实际建造结果为准。
+
+## 来源和适配
+
+检查了 [原作者仓库](https://github.com/RecursivePineapple/MatterManipulator) 和 [GTNH 维护分支](https://github.com/GTNewHorizons/MatterManipulator)。目标 MM 对应 [0.0.51-GTNH](https://github.com/GTNewHorizons/MatterManipulator/tree/0.0.51-GTNH)。该版本忽略了 FMP 宿主，且把 CAL 的 `Type` 直接作为控制器物品 NBT，导致空白控制器无法匹配。
+
+ProjectRed 的捕获、变换和放置流程移植自 Luca（@Luca-Guettinger）和 RecursivePineapple 的 [上游 #34，9d76ed6](https://github.com/GTNewHorizons/MatterManipulator/commit/9d76ed6e8ec87da8f55404893ea3b5ebe6912759)，GTNH 首个包含该提交的发布标签为 `0.1.23-GTNH`。本地适配按精确材料扣除，用本版 ProjectRed 判断支撑，增量补齐缺件。上游采用 [LGPL v3](https://github.com/GTNewHorizons/MatterManipulator/blob/0.2.15-GTNH/LICENSE)，本地移植沿用该许可。仅在本地生成整包。
+
+检查到 [0.2.15-GTNH 的 CALImprintProperty](https://github.com/GTNewHorizons/MatterManipulator/blob/0.2.15-GTNH/src/main/java/com/recursive_pineapple/matter_manipulator/common/compat/BlockPropertyRegistry.java#L1727-L1784) 仍把压印保存在控制器物品上，并采用新版 GT 的数字 ID。这里用 2.8.4 的 BartWorks `Type` 还原真实压印物品，放入控制槽并调用 `imprintMachine`。只适配下列原包和 GT 5.09.51.482，升级后应重做接口检查。
+
+## 构建与校验
+
+在项目根目录运行以下命令。
+
+```bash
+bash inspect-mm.sh
+bash build.sh
+sha256sum build/matter-manipulator-0.0.51-GTNH.jar
+```
+
+在 Linux 上准备 GTNH 2.8.4 的 Prism 实例、JDK 25、Bash、Python 3、curl、unzip、sha256sum 和 Prism 库中的 ASM 9.10.1（含 asm-commons、asm-tree、asm-util、asm-analysis）。默认路径见 `tools/setup.sh`，可设置以下变量。
+
+| 变量 | 指向 |
+| --- | --- |
+| `PRISM_HOME` | PrismLauncher 数据目录，包含 libraries |
+| `GTNH_INSTANCE` | 实例根目录，包含 .minecraft |
+| `MM_JDK` | JDK 根目录，包含 bin |
+| `MCP_SRG_ZIP` | 可选的 1.7.10 SRG 映射压缩包 |
+| `MM_API` | 可选的本地 Minecraft / Forge SRG 编译接口包 |
+
+首次构建从 Forge Maven 下载并检查映射文件的 SHA-256，再从本机 Minecraft 和 Forge 库生成仅供 javac 使用的接口。离线构建可指定 `MCP_SRG_ZIP`。不要把 `build/api.jar` 放入游戏或发布到仓库。
+
+需要由你自己提供原始的 MM 0.0.51-GTNH。已安装补丁时，请在运行上述命令前设置 `export MM_ORIGINAL=/path/to/original/matter-manipulator-0.0.51-GTNH.jar`。仓库和发行页提供源码及构建工具，整包留在本地生成。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| 原版 MM | `baaa14b418818dba8469421beca370011233096a577a9507431c830e73217946` |
+| 补丁 MM | `0f51b0a45bc275d95001fbd05c35a577551dc8befc95f9f8e846519613e5e837` |
+
+`tools/Patch.java` 核对方法描述符和调用次数，修改 `BlockAnalyzer`、`PendingBlock`、`PendingBuild`。`src/` 为 Java 8 运行时代码。`tools/pack.py` 限制新增类清单并逐项比对原包内容，保留 Manifest、Mixin、AT、modid 和其他资源。只安装上面这个 JAR。
+
+## 隔离回归
+
+可选的服务端回归需要 Linux、bubblewrap、JDK 25，以及已完成依赖下载和 EULA 配置的 GTNH 2.8.4 测试服务端。先构建，再执行以下命令。
+
+```bash
+GTNH_TEST_SERVER=/path/to/test-server bash tests/run.sh
+```
+
+脚本从指定目录复制运行依赖到 `build/` 下的新目录，在隔离网络中创建测试世界并重启验证。请使用专用测试环境。测试模组会放置方块并关闭测试进程，严禁安装到实际游戏中。
+
+测试使用 Forge 模拟玩家和 MK3，走 `MMState.getPendingBlocks`、`BlockAnalyzer.getRequiredItemsForBuild` 和 `PendingBuild.tryPlaceBlocks`。原包对一个已压印控制器加两种线只给出一台带标签整机，备好四个散件仍未放置。补丁预期得到三格、四种材料，第二次增量规划为空。重启后应保持压印、同格线材、中继器延迟，红石信号能接通和断开。
+
+## 安装和回退
+
+1. 先在隔离联机环境验证原客户端连接、规划界面和 AE 自动合成提交，再检查换维度、断线重连和实际机器成型生产。现有自动化覆盖了服务端规划和背包取料，没有真实客户端、玩家会话或生产 AE 网络参与。
+2. 备份前，正常停服或退出单人实例。把世界、配置和原 MM 备份到 `mods/` 之外。核对原包摘要后仅替换同名 MM，目录中保留一份。不要覆盖服务器定制的 GT、AE2、AE2FC。
+3. 启动并检查 FML 日志，在空地按上面的三格用例核对清单、扣料、压印、连线和重进结果。异常时停止测试，正常退出后恢复原 MM 并复核摘要。回退 JAR 不会撤销已放置方块、已消耗材料或永久压印。
+
+
+## 许可与来源
+
+补丁和构建工具采用 [GNU LGPL v3](LICENSE)，另附完整 [GNU GPL v3](COPYING)。本项目为社区维护的移植，未获 GTNH 官方背书。GTNH 的 [MM 0.0.51-GTNH 源码](https://github.com/GTNewHorizons/MatterManipulator/tree/0.0.51-GTNH) 对应构建输入。上游贡献、移植范围和修改日期见 [NOTICE.md](NOTICE.md)。
