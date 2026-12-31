@@ -59,6 +59,7 @@ public final class CopySupport {
             return b.mp != null;
         }
         b.analyze(tile, flags);
+        StickInventory.capture(b, tile);
         MTECircuitAssemblyLine machine = cal(tile);
         if (machine != null) CalCopy.capture(b, machine);
         return true;
@@ -77,16 +78,16 @@ public final class CopySupport {
     private static boolean sameHost(ImmutableBlockSpec existing, PendingBlock b) {
         if (existing.getBlock() != b.getBlock()) return false;
         return b.mp instanceof RedParts ||
-            (b.gt instanceof CalCopy && existing.getItemMeta() == b.spec.getItemMeta());
+            ((b.gt instanceof CalCopy || b.inventory instanceof StickInventory) && existing.getItemMeta() == b.spec.getItemMeta());
     }
 
     public static boolean existingForPlan(BlockSpec existing, PendingBlock b) {
-        if (b.mp instanceof RedParts || b.gt instanceof CalCopy) return sameHost(existing, b);
+        if (b.mp instanceof RedParts || (b.gt instanceof CalCopy || b.inventory instanceof StickInventory)) return sameHost(existing, b);
         return existing.isEquivalent(b.spec);
     }
 
     public static boolean existingForBuild(PendingBlock existing, PendingBlock b) {
-        if (b.mp instanceof RedParts || b.gt instanceof CalCopy) return sameHost(existing.spec, b);
+        if (b.mp instanceof RedParts || (b.gt instanceof CalCopy || b.inventory instanceof StickInventory)) return sameHost(existing.spec, b);
         return PendingBlock.areEquivalent(existing, b);
     }
 

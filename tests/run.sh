@@ -40,7 +40,9 @@ for phase in fresh reload; do
         /jdk/bin/java -Dmm.disposableLab=true -Duser.home=/lab -Xms3G -Xmx6G -XX:+UseG1GC \
         -XX:+UseCompactObjectHeaders -Dfml.readTimeout=180 @java9args.txt \
         -jar lwjgl3ify-forgePatches.jar nogui >"$lab/$phase.log" 2>&1
-    grep -E 'MMLAB (blocks|framed signal|reload OK|OK|FAILED)|Caused by: java.lang.AssertionError' "$lab/$phase.log"
+    grep -E 'MMLAB (blocks|framed signal|GT recipe|stick toggle|reload OK|OK|FAILED)|Caused by: java.lang.AssertionError' "$lab/$phase.log"
     grep -q 'MMLAB OK' "$lab/$phase.log"
 done
+grep -q 'MMLAB GT recipe array copy OK' "$lab/fresh.log"
+grep -q 'MMLAB stick toggle, plan, paste, conflict, retry OK' "$lab/fresh.log"
 grep -q 'MMLAB reload OK' "$lab/reload.log"

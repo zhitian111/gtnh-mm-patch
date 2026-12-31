@@ -113,10 +113,111 @@ public final class Patch {
         }
     }
 
+    static final String ROOT="com/recursive_pineapple/matter_manipulator/";
+    static final String MANIP=ROOT+"common/items/manipulator/";
+    static final String STATE="L"+MANIP+"MMState;";
+    static final String MENU="L"+ROOT+"client/gui/RadialMenuBuilder;";
+    static final String STICKS=PKG+"StickInventory";
+
+    static void patchState(ClassNode cls) {
+        // MM serializes instance fields via Gson. Old tools deserialize this field as zero.
+        String flag="copyDataSticks";
+        cls.interfaces.add(STICKS+"$Setting");
+        cls.fields.add(new FieldNode(ACC_PRIVATE,flag,"I",null,null));
+        var get=new MethodNode(ACC_PUBLIC,flag,"()I",null,null);
+        get.visitVarInsn(ALOAD,0);
+        get.visitFieldInsn(GETFIELD,cls.name,flag,"I");
+        get.visitInsn(IRETURN);
+        cls.methods.add(get);
+        var set=new MethodNode(ACC_PUBLIC,flag,"(I)V",null,null);
+        set.visitVarInsn(ALOAD,0);
+        set.visitVarInsn(ILOAD,1);
+        set.visitFieldInsn(PUTFIELD,cls.name,flag,"I");
+        set.visitInsn(RETURN);
+        cls.methods.add(set);
+
+        var m=method(cls,"getAnalysis","("+W+")"+L);
+        var region="L"+PKG+"BlockAnalyzer$RegionAnalysis;";
+        var loc="L"+MANIP+"Location;";
+        var analyze=call(m,"BlockAnalyzer","analyzeRegion","("+W+loc+loc+"Z)"+region,1);
+        var extra=new InsnList();
+        extra.add(new InsnNode(DUP));
+        extra.add(new VarInsnNode(ALOAD,0));
+        extra.add(new MethodInsnNode(INVOKESTATIC,STICKS,"configure","("+region+STATE+")V",false));
+        m.instructions.insert(analyze,extra);
+    }
+
+    static void patchMenu(ClassNode cls) {
+        var m=method(cls,"addCopyingOptions","("+MENU+"Lcom/gtnewhorizons/modularui/api/screen/UIBuildContext;Lnet/minecraft/item/ItemStack;"+STATE+")V");
+        var exit=m.instructions.getLast();
+        while (exit.getOpcode()<0) exit=exit.getPrevious();
+        require(exit.getOpcode()==RETURN,"copy menu exit");
+        var extra=new InsnList();
+        extra.add(new VarInsnNode(ALOAD,1));
+        extra.add(new VarInsnNode(ALOAD,4));
+        extra.add(new MethodInsnNode(INVOKESTATIC,STICKS,"menu","("+MENU+STATE+")V",false));
+        m.instructions.insertBefore(exit,extra);
+    }
+
+    // Append to both enum initialization and values(), preserving every existing packet ID.
+    static void patchMessages(ClassNode cls) {
+        String name="ToggleDataSticks", desc="L"+cls.name+";";
+        int id=34;
+        cls.fields.add(new FieldNode(ACC_PUBLIC|ACC_STATIC|ACC_FINAL|ACC_ENUM,name,desc,null,null));
+        var values=method(cls,"$values","()["+desc);
+        var size=values.instructions.getFirst();
+        while (size.getOpcode()<0) size=size.getNext();
+        require(size instanceof IntInsnNode n && n.operand==id,"packet count");
+        ((IntInsnNode)size).operand++;
+        var ret=values.instructions.getLast();
+        while (ret.getOpcode()<0) ret=ret.getPrevious();
+        require(ret.getOpcode()==ARETURN,"values exit");
+        var append=new InsnList();
+        append.add(new InsnNode(DUP));
+        append.add(new IntInsnNode(BIPUSH,id));
+        append.add(new FieldInsnNode(GETSTATIC,cls.name,name,desc));
+        append.add(new InsnNode(AASTORE));
+        values.instructions.insertBefore(ret,append);
+
+        var init=method(cls,"<clinit>","()V");
+        var extra=new InsnList();
+        AbstractInsnNode last=null;
+        for (var insn:init.instructions) {
+            if (insn instanceof FieldInsnNode f && f.getOpcode()==PUTSTATIC && f.name.equals("BuildStatus"))
+                last=f;
+            if (!(insn instanceof LdcInsnNode c) || !"MarkCopy".equals(c.cst)) continue;
+            // Reuse MM's server-side, held-tool-checked, no-payload message factory.
+            var lambda=(InvokeDynamicInsnNode)nextOp(nextOp(c));
+            var args=lambda.bsmArgs.clone();
+            var target=(Handle)args[1];
+            require(target.getTag()==H_INVOKESTATIC && target.getDesc().endsWith(STATE+")V"),"packet signature");
+            args[1]=new Handle(H_INVOKESTATIC,STICKS,"toggle",target.getDesc(),false);
+            extra.add(new TypeInsnNode(NEW,cls.name));
+            extra.add(new InsnNode(DUP));
+            extra.add(new LdcInsnNode(name));
+            extra.add(new IntInsnNode(BIPUSH,id));
+            extra.add(new InvokeDynamicInsnNode(lambda.name,lambda.desc,lambda.bsm,args));
+            AbstractInsnNode op=lambda;
+            for (String factory:List.of("simple","server","<init>")) {
+                op=nextOp(op);
+                require(op instanceof MethodInsnNode m && m.name.equals(factory),"message factory");
+                extra.add(op.clone(null));
+            }
+            extra.add(new FieldInsnNode(PUTSTATIC,cls.name,name,desc));
+        }
+        require(last!=null && extra.size()==9,"message registration");
+        init.instructions.insert(last,extra);
+    }
+
     public static void main(String[] args) throws Exception {
         try (ZipFile jar = new ZipFile(args[0])) {
-            for (String name : List.of("BlockAnalyzer", "PendingBlock", "PendingBuild", "GTAnalysisResult")) {
-                String path = PKG + name + ".class";
+            for (String name : List.of("BlockAnalyzer", "PendingBlock", "PendingBuild", "GTAnalysisResult",
+                    "MMState", "ItemMatterManipulator", "Messages")) {
+                String path = switch (name) {
+                    case "MMState", "ItemMatterManipulator" -> MANIP;
+                    case "Messages" -> ROOT+"common/networking/";
+                    default -> PKG;
+                } + name + ".class";
                 var reader = new ClassReader(jar.getInputStream(jar.getEntry(path)));
                 var cls = new ClassNode();
                 reader.accept(cls, 0);
@@ -125,9 +226,13 @@ public final class Patch {
                     case "PendingBlock" -> patchBlock(cls);
                     case "PendingBuild" -> patchBuild(cls);
                     case "GTAnalysisResult" -> patchGT(cls);
+                    case "MMState" -> patchState(cls);
+                    case "ItemMatterManipulator" -> patchMenu(cls);
+                    case "Messages" -> patchMessages(cls);
                 }
                 var writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
                 cls.accept(writer);
+                Files.createDirectories(Path.of(args[1], path).getParent());
                 Files.write(Path.of(args[1], path), writer.toByteArray());
             }
         }

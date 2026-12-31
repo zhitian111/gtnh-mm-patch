@@ -6,4 +6,6 @@ On 2026-12-30, zhitian111 adapted the ProjectRed integration from [GTNH change 9
 
 On 2026-12-31, the generator was extended to modify GTAnalysisResult so adjacent laser and data pipes refresh when MM restores hatch facing.
 
+Also on 2026-12-31, per-tool data stick copying was added for physical GregTech data access hatches. The generator now updates MMState, ItemMatterManipulator and Messages to expose the copy setting and appends a server-bound toggle without renumbering existing messages.
+
 The patch sources and build tools are distributed under GNU LGPL version 3. See LICENSE and COPYING. The original game, mod JARs and compiled game interfaces are not included.

@@ -32,7 +32,11 @@ public class Runner {
     public void run(TickEvent.ServerTickEvent event) {
         if (done || event.phase != TickEvent.Phase.END) return;
         try {
-            if (tick == 0) TestMM.run();
+            if (tick == 0) {
+                TestMM.run();
+                if (new File("test.reload").exists()) TestSticks.persistedSticks();
+                else TestSticks.runSticks();
+            }
             if (!new File("test.reload").exists() && !TestTunnels.testExchanges(tick++)) return;
             System.out.println("MMLAB OK");
         } catch (Throwable ex) {

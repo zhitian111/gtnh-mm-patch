@@ -20,15 +20,15 @@ import com.recursive_pineapple.matter_manipulator.common.items.manipulator.*;
 
 /** Exercise exchanges on existing, already initialized pipes, before a world reload can repair them. */
 final class TestTunnels extends TestMM {
-    private static IGregTechTileEntity tile(int x) {
+    static IGregTechTileEntity tile(int x) {
         return (IGregTechTileEntity)w.func_147438_o(x,y,0);
     }
 
-    private static ItemStack stack(MetaTileEntityIDs type) {
+    static ItemStack stack(MetaTileEntityIDs type) {
         return new ItemStack(GregTechAPI.sBlockMachines,1,type.ID);
     }
 
-    private static void place(int x, MetaTileEntityIDs type, ForgeDirection face, int dye) throws Exception {
+    static void place(int x, MetaTileEntityIDs type, ForgeDirection face, int dye) throws Exception {
         w.func_147468_f(x,y,0);
         ItemStack item=stack(type);
         item.func_77973_b().getClass().getMethod("placeBlockAt",ItemStack.class,net.minecraft.entity.player.EntityPlayer.class,

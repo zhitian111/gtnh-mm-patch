@@ -6,7 +6,10 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 source, classes, output = map(Path, sys.argv[1:])
 prefix = 'com/recursive_pineapple/matter_manipulator/common/building/'
 changed = {prefix + name + '.class' for name in ('BlockAnalyzer', 'PendingBlock', 'PendingBuild', 'GTAnalysisResult')}
-added = {prefix + name + '.class' for name in ('CopySupport', 'CalCopy', 'CalCopy$CalInventory', 'RedParts', 'RedParts$Part')}
+changed |= {prefix.removesuffix('building/') + name + '.class' for name in
+            ('items/manipulator/MMState', 'items/manipulator/ItemMatterManipulator', 'networking/Messages')}
+added = {prefix + name + '.class' for name in ('CopySupport', 'CalCopy', 'CalCopy$CalInventory', 'RedParts', 'RedParts$Part',
+                                                    'StickInventory', 'StickInventory$Setting')}
 updates = {p.relative_to(classes).as_posix(): p.read_bytes() for p in classes.rglob('*.class')}
 
 def check(ok, message):
