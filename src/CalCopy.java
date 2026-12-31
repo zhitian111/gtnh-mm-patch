@@ -5,6 +5,8 @@ import java.util.List;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.common.util.ForgeDirection;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import bartworks.common.tileentities.multis.MTECircuitAssemblyLine;
 import bartworks.system.material.CircuitGeneration.BWMetaItems;
 import com.recursive_pineapple.matter_manipulator.common.building.BlockAnalyzer.IBlockApplyContext;
@@ -33,7 +35,7 @@ final class CalCopy implements ITileAnalysisIntegration {
         if (imprint != null && b.inventory != null) b.inventory = new CalInventory(b.inventory);
     }
 
-    /** configure() has already checked the slot. During a dry run the matching
+    /** compatible() has already checked the slot. During a dry run the matching
      * imprint is still there, but it will have been consumed before inventory sync. */
     private static final class CalInventory extends InventoryAnalysis {
         CalInventory(InventoryAnalysis inventory) {
@@ -72,15 +74,45 @@ final class CalCopy implements ITileAnalysisIntegration {
     }
 
     public boolean getRequiredItemsForExistingBlock(IBlockApplyContext ctx) {
-        return configure(ctx, true) && (gt == null || gt.getRequiredItemsForExistingBlock(ctx));
+        MTECircuitAssemblyLine machine = CopySupport.cal(ctx.getTileEntity());
+        if (!compatible(ctx, machine)) return false;
+        if (needsImprint(machine) && machine.getControllerSlot() == null) ctx.tryConsumeItems(imprint);
+        if (!(gt instanceof GTAnalysisResult)) return gt == null || gt.getRequiredItemsForExistingBlock(ctx);
+
+        // GT's only incremental materials here are covers. MM 0.0.51 mistakes
+        // NO_COVER for an installed cover and checks the old front. CAL accepts
+        // covers on every side except its final front, just as during gt.apply.
+        GTAnalysisResult settings = (GTAnalysisResult) gt;
+        IGregTechTileEntity tile = machine.getBaseMetaTileEntity();
+        ForgeDirection front = settings.mGTFacing != null ? settings.mGTFacing.getDirection()
+            : settings.mGTFront != null ? settings.mGTFront : tile.getFrontFacing();
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            CoverData data = settings.mCovers == null ? null : settings.mCovers[side.ordinal()];
+            ItemStack wanted = data == null || side == front ? null : data.getCoverStack();
+            ItemStack current = tile.hasCoverAtSide(side) ? tile.getCoverItemAtSide(side) : null;
+            if (ItemStack.func_77989_b(current, wanted)) continue;
+            if (current != null) ctx.givePlayerItems(current);
+            if (wanted != null) ctx.tryConsumeItems(wanted);
+        }
+        return true;
     }
 
     public boolean apply(IBlockApplyContext ctx) {
-        return configure(ctx, false) && (gt == null || gt.apply(ctx));
+        MTECircuitAssemblyLine machine = CopySupport.cal(ctx.getTileEntity());
+        if (!compatible(ctx, machine)) return false;
+
+        // Missing stock must not suppress GT's alignment, cover and settings pass.
+        // Still stop inventory sync if the imprint wasn't installed.
+        boolean ready = !needsImprint(machine) || install(ctx, machine, machine.getControllerSlot());
+        boolean applied = gt == null || gt.apply(ctx);
+        return ready && applied;
     }
 
-    private boolean configure(IBlockApplyContext ctx, boolean planning) {
-        MTECircuitAssemblyLine machine = CopySupport.cal(ctx.getTileEntity());
+    private boolean needsImprint(MTECircuitAssemblyLine machine) {
+        return imprint != null && !machine.isImprinted();
+    }
+
+    private boolean compatible(IBlockApplyContext ctx, MTECircuitAssemblyLine machine) {
         if (machine == null) return false;
         if (machine.isImprinted()) {
             if (MMUtils.areStacksBasicallyEqual(read(machine), imprint)) return true;
@@ -93,8 +125,7 @@ final class CalCopy implements ITileAnalysisIntegration {
             ctx.warn("CAL controller slot occupied");
             return false;
         }
-        if (planning) return slot != null || ctx.tryConsumeItems(imprint);
-        return install(ctx, machine, slot);
+        return true;
     }
 
     private boolean install(IBlockApplyContext ctx, MTECircuitAssemblyLine machine, ItemStack slot) {

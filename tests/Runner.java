@@ -31,17 +31,30 @@ public class Runner {
     @SubscribeEvent
     public void run(TickEvent.ServerTickEvent event) {
         if (done || event.phase != TickEvent.Phase.END) return;
+        // The lab runs at END, after GT drops the normal tick lock. Keep background
+        // machine updates out of the fixture while test hatches are being placed.
+        java.util.concurrent.locks.Lock tickLock=gregtech.GTMod.proxy.TICK_LOCK;
+        tickLock.lock();
         try {
             if (tick == 0) {
                 TestMM.run();
                 if (new File("test.reload").exists()) TestSticks.persistedSticks();
-                else TestSticks.runSticks();
+                else {
+                    TestSticks.runSticks();
+                    TestAlignment.runAlignment();
+                }
             }
-            if (!new File("test.reload").exists() && !TestTunnels.testExchanges(tick++)) return;
+            if (!new File("test.reload").exists()) {
+                if (!TestTunnels.testExchanges(tick++)) return;
+                TestBatches.runBatches();
+            }
+            TestAlignment.verifyAlignment();
             System.out.println("MMLAB OK");
         } catch (Throwable ex) {
             ex.printStackTrace();
             System.out.println("MMLAB FAILED");
+        } finally {
+            tickLock.unlock();
         }
         done = true;
         MinecraftServer.func_71276_C().func_71263_m();

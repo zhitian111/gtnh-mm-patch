@@ -1,6 +1,7 @@
 package com.recursive_pineapple.matter_manipulator.common.building;
 
 import java.util.*;
+import com.recursive_pineapple.matter_manipulator.common.utils.ItemId;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
@@ -25,6 +26,14 @@ import com.recursive_pineapple.matter_manipulator.common.items.manipulator.Trans
  */
 final class RedParts implements ITileAnalysisIntegration {
     private final List<Part> parts = new ArrayList<>();
+
+    // Bound only while PendingBlock.apply runs on the server thread.
+    transient BuildBatch batch;
+
+    void addCost(Map<ItemId,Long> totals) {
+        for (Part part:parts) for (ItemStack stack:part.drops)
+            totals.merge(ItemId.create(stack),(long)stack.field_77994_a,Long::sum);
+    }
 
     private static final class Part {
         final String type;
@@ -157,7 +166,7 @@ final class RedParts implements ITileAnalysisIntegration {
                 ctx.warn("No room for " + part.type);
                 continue;
             }
-            if (!CopySupport.take(ctx, part.drops)) {
+            if (!(batch==null ? CopySupport.take(ctx,part.drops) : batch.take(ctx,this,part.drops))) {
                 ctx.warn("Missing parts for " + part.drops[0].func_82833_r());
                 continue;
             }
@@ -167,10 +176,9 @@ final class RedParts implements ITileAnalysisIntegration {
                 ctx.error("Failed to place " + part.type + ": " + ex.getClass().getSimpleName());
             }
             TileEntity tile = ctx.getTileEntity();
-            if (tile instanceof TileMultipart && ((TileMultipart)tile).jPartList().contains(placed)) {
-                tile.func_70296_d();
-                world.func_147471_g(pos.x, pos.y, pos.z);
-            } else {
+            // FMP's addPart_impl already sends the part update, notifies neighbours,
+            // marks the tile dirty and refreshes rendering. Avoid a second full block sync.
+            if (!(tile instanceof TileMultipart && ((TileMultipart)tile).jPartList().contains(placed))) {
                 ctx.givePlayerItems(part.drops);
                 ctx.warn("Could not install " + part.type);
             }

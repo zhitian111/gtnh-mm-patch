@@ -59,7 +59,8 @@ final class TestTunnels extends TestMM {
         check(blocks.size()==1,"exchange plan "+upgrade);
         paste(blocks,stack(upgrade));
         check(tile(x).getMetaTileID()==upgrade.ID && tile(x).getFrontFacing()==face &&
-            tile(x).getColorization()==dye,"exchange "+upgrade);
+            tile(x).getColorization()==dye,"exchange "+upgrade+" at "+x+","+y+" got "+tile(x).getMetaTileID()+
+                " face="+tile(x).getFrontFacing()+" dye="+tile(x).getColorization());
     }
 
     private static void feed(int last) {

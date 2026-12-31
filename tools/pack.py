@@ -9,7 +9,7 @@ changed = {prefix + name + '.class' for name in ('BlockAnalyzer', 'PendingBlock'
 changed |= {prefix.removesuffix('building/') + name + '.class' for name in
             ('items/manipulator/MMState', 'items/manipulator/ItemMatterManipulator', 'networking/Messages')}
 added = {prefix + name + '.class' for name in ('CopySupport', 'CalCopy', 'CalCopy$CalInventory', 'RedParts', 'RedParts$Part',
-                                                    'StickInventory', 'StickInventory$Setting')}
+                                                    'StickInventory', 'StickInventory$Setting', 'BuildBatch', 'BuildBatch$Driver')}
 updates = {p.relative_to(classes).as_posix(): p.read_bytes() for p in classes.rglob('*.class')}
 
 def check(ok, message):

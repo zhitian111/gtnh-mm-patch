@@ -8,4 +8,8 @@ On 2026-12-31, the generator was extended to modify GTAnalysisResult so adjacent
 
 Also on 2026-12-31, per-tool data stick copying was added for physical GregTech data access hatches. The generator now updates MMState, ItemMatterManipulator and Messages to expose the copy setting and appends a server-bound toggle without renumbering existing messages.
 
+On 2026-12-31 the PendingBuild patch was extended to bound work between paid placement groups, share material extraction within a build call and avoid redundant multipart synchronization.
+
+On 2026-12-31, circuit assembly line copies were updated to apply GT alignment and covers when imprint stock is missing and to plan missing covers against the final facing.
+
 The patch sources and build tools are distributed under GNU LGPL version 3. See LICENSE and COPYING. The original game, mod JARs and compiled game interfaces are not included.

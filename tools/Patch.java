@@ -95,6 +95,111 @@ public final class Patch {
         require(air.getNext().getOpcode() == IFNE, "expected vanilla placement guard");
         removeSpec(m, air);
         m.instructions.set(air, hook("skipVanillaPlacement", "(" + B + ")Z"));
+        splitBuild(cls,m);
+    }
+
+    static final String BATCH=PKG+"BuildBatch";
+
+    // Keep labels and frames. Every replacement is stack-neutral at the original boundaries.
+    static void erase(MethodNode m,AbstractInsnNode start,AbstractInsnNode end) {
+        for (var op=start;op!=end;) {
+            var next=op.getNext();
+            require(!(op instanceof FrameNode),"unexpected branch target in "+m.name);
+            if (op.getOpcode()>=0) m.instructions.remove(op);
+            op=next;
+        }
+    }
+
+    static MethodInsnNode batchHook(String name,String desc) {
+        return new MethodInsnNode(INVOKESTATIC,BATCH,name,desc,false);
+    }
+
+    static void splitBuild(ClassNode cls,MethodNode m) {
+        // Reuse slot 3, the vanilla ready list, as the third parameter of the group method.
+        var args="Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/player/EntityPlayer;";
+        var wrapper=new MethodNode(ACC_PUBLIC,m.name,m.desc,null,null);
+        for (int slot:new int[]{0,1,2,0}) wrapper.visitVarInsn(ALOAD,slot);
+        wrapper.visitFieldInsn(GETFIELD,cls.name,"pendingBlocks","Ljava/util/Deque;");
+        wrapper.instructions.add(batchHook("run","(L"+cls.name+";"+args+"Ljava/util/Deque;)V"));
+        wrapper.visitInsn(RETURN);
+        cls.methods.add(wrapper);
+        cls.interfaces.add(BATCH+"$Driver");
+        m.name="placeGroup";
+        m.desc="("+args+L+")V";
+        m.parameters=null;
+        var start=m.instructions.getFirst();
+        while (start.getOpcode()<0) start=start.getNext();
+        var init=call(m,"PendingBuild","refillPower","(Lnet/minecraft/item/ItemStack;)V",1);
+        var store=nextOp(init);
+        require(store instanceof TypeInsnNode t && t.desc.equals("java/util/ArrayList"),"ready list");
+        while (store.getOpcode()!=ASTORE) store=nextOp(store);
+        require(((VarInsnNode)store).var==3,"expected ready list in 3");
+        erase(m,start,store.getNext());
+
+        AbstractInsnNode size=null;
+        // Locate the selection bound and the empty-list exit by their exact bytecode shapes.
+        JumpInsnNode bound=null, finish=null;
+        AbstractInsnNode progress=null, afterProgress=null;
+        List<MethodInsnNode> flush=new ArrayList<>();
+        for (var op:m.instructions) {
+            if (op instanceof MethodInsnNode c && c.owner.equals("java/util/List")) {
+                if (c.name.equals("size") && bound==null) {
+                    size=c;
+                    var limit=nextOp(nextOp(nextOp(c)));
+                    require(limit instanceof FieldInsnNode f && f.name.equals("placeSpeed"),"place speed");
+                    bound=(JumpInsnNode)nextOp(limit);
+                    require(bound.getOpcode()==IF_ICMPGE,"size bound");
+                }
+            }
+            if (op instanceof LdcInsnNode s && "mm.info.error.could_not_place".equals(s.cst)) {
+                var jump=op;
+                while (jump.getOpcode()!=GOTO) jump=nextOp(jump);
+                finish=(JumpInsnNode)jump;
+            }
+            if (op instanceof LdcInsnNode s && "mm.info.placed_remaining".equals(s.cst)) progress=op.getPrevious();
+            if (op instanceof MethodInsnNode c && c.name.equals("sendInfoToPlayer") && progress!=null)
+                afterProgress=op.getNext();
+            if (op instanceof MethodInsnNode c && (c.name.equals("actuallyGivePlayerStuff") || c.name.equals("playSounds")))
+                flush.add(c);
+        }
+        require(bound!=null && finish!=null && flush.size()==4,"batch exits");
+        var emptyCheck=nextOp(nextOp(bound.label));
+        require(emptyCheck instanceof MethodInsnNode c && c.owner.equals("java/util/List") &&
+            c.name.equals("isEmpty") && nextOp(c).getOpcode()==IFEQ,"empty ready list");
+        var empty=(JumpInsnNode)nextOp(emptyCheck);
+        require(progress instanceof VarInsnNode v && v.getOpcode()==ALOAD && v.var==2 && afterProgress!=null,
+            "placement feedback");
+        erase(m,size,bound);
+        m.instructions.insertBefore(bound,batchHook("full","("+L+")Z"));
+        bound.setOpcode(IFNE);
+        var pause=new InsnList();
+        pause.add(new VarInsnNode(ALOAD,3));
+        pause.add(batchHook("paused","("+L+")Z"));
+        pause.add(new JumpInsnNode(IFNE,finish.label));
+        m.instructions.insert(empty,pause);
+
+        erase(m,progress,afterProgress);
+        var report=new InsnList();
+        report.add(new VarInsnNode(ALOAD,3));
+        report.add(new VarInsnNode(ILOAD,16));
+        report.add(batchHook("count","("+L+"I)V"));
+        m.instructions.insertBefore(afterProgress,report);
+        for (var c:flush) m.instructions.set(c,new InsnNode(POP));
+
+        var pair="Lit/unimi/dsi/fastutil/booleans/BooleanObjectImmutablePair;";
+        var pull=call(m,"PendingBuild","tryConsumeItems","("+L+"I)"+pair,1);
+        require(pull.getPrevious().getOpcode()==ICONST_4,"expected partial block extraction");
+        m.instructions.insertBefore(pull,new VarInsnNode(ALOAD,3));
+        m.instructions.set(pull,batchHook("blocks","(L"+cls.name+";"+L+"I"+L+")"+pair));
+
+        String context="L"+PKG+"BlockAnalyzer$IBlockApplyContext;";
+        call(m,"PendingBlock","apply","("+context+W+")Z",3);
+        for (var op:m.instructions.toArray()) {
+            if (op instanceof MethodInsnNode c && c.name.equals("apply") && c.owner.equals(PKG+"PendingBlock")) {
+                m.instructions.insertBefore(c,new VarInsnNode(ALOAD,3));
+                m.instructions.set(c,batchHook("apply","("+B+context+W+L+")Z"));
+            }
+        }
     }
 
     static void patchGT(ClassNode cls) {
@@ -220,7 +325,7 @@ public final class Patch {
                 } + name + ".class";
                 var reader = new ClassReader(jar.getInputStream(jar.getEntry(path)));
                 var cls = new ClassNode();
-                reader.accept(cls, 0);
+                reader.accept(cls, name.equals("PendingBuild") ? ClassReader.EXPAND_FRAMES : 0);
                 switch (name) {
                     case "BlockAnalyzer" -> patchAnalyzer(cls);
                     case "PendingBlock" -> patchBlock(cls);
