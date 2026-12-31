@@ -1,9 +1,10 @@
-# GTNH 2.8.4 物质操纵者复制补丁
+# GTNH 2.8.4 物质操纵者复制与替换补丁
 
-交付物是 **`build/matter-manipulator-0.0.51-GTNH.jar` 同名替换包**。联机时，负责规划和建造的是专用服。服务器替换 MM 即可启用这两条逻辑。单人世界由客户端内置服务器执行，因此单人使用时替换客户端 MM。没有修改网络消息、配置格式、GT、AE 或 ProjectRed。
+交付物是 **`build/matter-manipulator-0.0.51-GTNH.jar` 同名替换包**。联机时，负责规划和建造的是专用服。服务器替换 MM 即可启用这些功能。单人世界由客户端内置服务器执行，因此单人使用时替换客户端 MM。没有修改网络消息、配置格式、GT、AE 或 ProjectRed。
 
 ## 使用
 
+- 使用替换模式升级激光源仓、靶仓或数据接口时，新仓沿用原位置的染色和朝向。MM 在恢复朝向后让相邻激光真空管或数据管道重新检查连接。复制粘贴也走这条路径。颜色和方向仍须匹配。补丁不会扫描或修复存档里之前已断开的线路。
 - 以 MK3 的复制模式选取已压印的电路装配线控制器。全量规划每台需要空白控制器 1 个和对应的电路压印 1 枚。物品按类型、子类型和完整 NBT 匹配，普通电路不能代替压印。直接备料时请准备空白控制器，带压印的整机不作为空白件使用。
 - 粘贴时调用本版本 GT 的单次压印逻辑。缺少正确压印时，已放好的空白控制器会保留。补料后在同一位置再次粘贴即可。增量规划只计缺件。控制槽中已有单枚匹配压印时优先使用它。遇到不同的永久压印或被其他物品占用的待压印槽，会提示并跳过。原机未压印时不会凭空生成压印。
 - 贴面线和逻辑门要有可附着的支撑面。把支撑方块一起选进来，MM 会先放支撑再放部件。框架线可以悬空。支持同格多部件，按实际掉落物计料，保留已有部件，空间冲突时跳过。重复粘贴不会替换占用相同位置的旧门，请先移除需要更换的旧门。
@@ -45,9 +46,9 @@ sha256sum build/matter-manipulator-0.0.51-GTNH.jar
 | 文件 | SHA-256 |
 | --- | --- |
 | 原版 MM | `baaa14b418818dba8469421beca370011233096a577a9507431c830e73217946` |
-| 补丁 MM | `0f51b0a45bc275d95001fbd05c35a577551dc8befc95f9f8e846519613e5e837` |
+| 补丁 MM | `4862d0fb8852aabace84cd6b2b7ca7bdd96ae38cb4cc1cb5e7792130b2d1cf34` |
 
-`tools/Patch.java` 核对方法描述符和调用次数，修改 `BlockAnalyzer`、`PendingBlock`、`PendingBuild`。`src/` 为 Java 8 运行时代码。`tools/pack.py` 限制新增类清单并逐项比对原包内容，保留 Manifest、Mixin、AT、modid 和其他资源。只安装上面这个 JAR。
+`tools/Patch.java` 核对方法描述符和调用次数，修改 `BlockAnalyzer`、`PendingBlock`、`PendingBuild`、`GTAnalysisResult`。`src/` 为 Java 8 运行时代码。`tools/pack.py` 限制新增类清单并逐项比对原包内容，保留 Manifest、Mixin、AT、modid 和其他资源。只安装上面这个 JAR。
 
 ## 隔离回归
 
@@ -59,7 +60,7 @@ GTNH_TEST_SERVER=/path/to/test-server bash tests/run.sh
 
 脚本从指定目录复制运行依赖到 `build/` 下的新目录，在隔离网络中创建测试世界并重启验证。请使用专用测试环境。测试模组会放置方块并关闭测试进程，严禁安装到实际游戏中。
 
-测试使用 Forge 模拟玩家和 MK3，走 `MMState.getPendingBlocks`、`BlockAnalyzer.getRequiredItemsForBuild` 和 `PendingBuild.tryPlaceBlocks`。原包对一个已压印控制器加两种线只给出一台带标签整机，备好四个散件仍未放置。补丁预期得到三格、四种材料，第二次增量规划为空。重启后应保持压印、同格线材、中继器延迟，红石信号能接通和断开。
+测试使用 Forge 模拟玩家和 MK3，走 `MMState.getPendingBlocks`、`BlockAnalyzer.getRequiredItemsForBuild` 和 `PendingBuild.tryPlaceBlocks`。原包对一个已压印控制器加两种线只给出一台带标签整机，备好四个散件仍未放置。补丁预期得到三格、四种材料，第二次增量规划为空。另测 IV 至 LuV 的 256 A 激光仓升级，在重载前验证单管和四管线路的实际 EU 传输、异色隔离及光纤两端的连接。重启后应保持压印、同格线材、中继器延迟，红石信号能接通和断开。
 
 ## 安装和回退
 

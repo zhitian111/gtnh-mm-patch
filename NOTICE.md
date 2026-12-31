@@ -4,4 +4,6 @@ This unofficial patch targets [Matter Manipulator 0.0.51-GTNH](https://github.co
 
 On 2026-12-30, zhitian111 adapted the ProjectRed integration from [GTNH change 9d76ed6](https://github.com/GTNewHorizons/MatterManipulator/commit/9d76ed6e8ec87da8f55404893ea3b5ebe6912759) by Luca (@Luca-Guettinger) and RecursivePineapple. Changes for GTNH 2.8.4 include multipart material accounting, support checks, incremental placement, circuit assembly line imprint handling and the offline patch generator. The generator modifies BlockAnalyzer, PendingBlock and PendingBuild in a local copy of the original JAR.
 
+On 2026-12-31, the generator was extended to modify GTAnalysisResult so adjacent laser and data pipes refresh when MM restores hatch facing.
+
 The patch sources and build tools are distributed under GNU LGPL version 3. See LICENSE and COPYING. The original game, mod JARs and compiled game interfaces are not included.

@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 source, classes, output = map(Path, sys.argv[1:])
 prefix = 'com/recursive_pineapple/matter_manipulator/common/building/'
-changed = {prefix + name + '.class' for name in ('BlockAnalyzer', 'PendingBlock', 'PendingBuild')}
+changed = {prefix + name + '.class' for name in ('BlockAnalyzer', 'PendingBlock', 'PendingBuild', 'GTAnalysisResult')}
 added = {prefix + name + '.class' for name in ('CopySupport', 'CalCopy', 'CalCopy$CalInventory', 'RedParts', 'RedParts$Part')}
 updates = {p.relative_to(classes).as_posix(): p.read_bytes() for p in classes.rglob('*.class')}
 

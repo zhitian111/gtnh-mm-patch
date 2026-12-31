@@ -1,6 +1,8 @@
 package lab;
 
 import java.io.File;
+import net.minecraftforge.common.ForgeChunkManager;
+import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.server.MinecraftServer;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -12,26 +14,32 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 @Mod(modid="mmlab", version="test", name="MM Lab")
 public class Runner {
     private boolean done;
+    private int tick;
 
     @Mod.EventHandler
     public void init(FMLServerStartedEvent event) {
         if (Boolean.getBoolean("mm.disposableLab") && new File("test.trigger").isFile()) {
             FMLCommonHandler.instance().bus().register(this);
+            // No players are online to keep the test lines loaded between transfer ticks.
+            ForgeChunkManager.setForcedChunkLoadingCallback(this, (tickets, world) -> {});
+            ForgeChunkManager.Ticket ticket=ForgeChunkManager.requestTicket(this,
+                net.minecraftforge.common.DimensionManager.getWorld(0), ForgeChunkManager.Type.NORMAL);
+            ForgeChunkManager.forceChunk(ticket,new ChunkCoordIntPair(0,0));
         }
     }
 
     @SubscribeEvent
     public void run(TickEvent.ServerTickEvent event) {
         if (done || event.phase != TickEvent.Phase.END) return;
-        done = true;
         try {
-            TestMM.run();
+            if (tick == 0) TestMM.run();
+            if (!new File("test.reload").exists() && !TestTunnels.testExchanges(tick++)) return;
             System.out.println("MMLAB OK");
         } catch (Throwable ex) {
             ex.printStackTrace();
             System.out.println("MMLAB FAILED");
-        } finally {
-            MinecraftServer.func_71276_C().func_71263_m();
         }
+        done = true;
+        MinecraftServer.func_71276_C().func_71263_m();
     }
 }

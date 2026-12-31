@@ -97,9 +97,25 @@ public final class Patch {
         m.instructions.set(air, hook("skipVanillaPlacement", "(" + B + ")Z"));
     }
 
+    static void patchGT(ClassNode cls) {
+        var m = method(cls, "apply", "(L" + PKG + "BlockAnalyzer$IBlockApplyContext;)Z");
+        String tile = "gregtech/api/interfaces/tileentity/IGregTechTileEntity";
+        String direction = "Lnet/minecraftforge/common/util/ForgeDirection;";
+        var setters = new ArrayList<MethodInsnNode>();
+        for (var insn : m.instructions) {
+            if (insn instanceof MethodInsnNode c && c.getOpcode() == INVOKEINTERFACE &&
+                c.owner.equals(tile) && c.name.equals("setFrontFacing") &&
+                c.desc.equals("(" + direction + ")V")) setters.add(c);
+        }
+        require(setters.size() == 2, "expected both GT facing paths");
+        for (var setter : setters) {
+            m.instructions.set(setter, hook("setFrontFacing", "(L" + tile + ";" + direction + ")V"));
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         try (ZipFile jar = new ZipFile(args[0])) {
-            for (String name : List.of("BlockAnalyzer", "PendingBlock", "PendingBuild")) {
+            for (String name : List.of("BlockAnalyzer", "PendingBlock", "PendingBuild", "GTAnalysisResult")) {
                 String path = PKG + name + ".class";
                 var reader = new ClassReader(jar.getInputStream(jar.getEntry(path)));
                 var cls = new ClassNode();
@@ -108,6 +124,7 @@ public final class Patch {
                     case "BlockAnalyzer" -> patchAnalyzer(cls);
                     case "PendingBlock" -> patchBlock(cls);
                     case "PendingBuild" -> patchBuild(cls);
+                    case "GTAnalysisResult" -> patchGT(cls);
                 }
                 var writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
                 cls.accept(writer);

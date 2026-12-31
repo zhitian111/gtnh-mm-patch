@@ -5,14 +5,47 @@ import java.util.*;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import codechicken.multipart.TileMultipart;
+import net.minecraftforge.common.util.ForgeDirection;
+import gregtech.api.metatileentity.implementations.MTEHatch;
+import tectech.mechanics.pipe.IConnectsToDataPipe;
+import tectech.mechanics.pipe.IConnectsToEnergyTunnel;
+import tectech.thing.metaTileEntity.pipe.MTEPipeData;
+import tectech.thing.metaTileEntity.pipe.MTEPipeLaser;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import bartworks.common.tileentities.multis.MTECircuitAssemblyLine;
 import com.recursive_pineapple.matter_manipulator.common.utils.BigItemStack;
 import com.recursive_pineapple.matter_manipulator.common.utils.ItemId;
 
-/** Hooks confined to region copies. Leave moving, exchange and ordinary GT item NBT alone. */
+/** MM copy hooks and GT facing restoration for placed blocks. */
 public final class CopySupport {
     private CopySupport() {}
+
+    // GT refreshes pipe connections during dyeing, before MM restores the hatch facing.
+    public static void setFrontFacing(IGregTechTileEntity tile, ForgeDirection facing) {
+        ForgeDirection before = tile.getFrontFacing();
+        tile.setFrontFacing(facing);
+        ForgeDirection after = tile.getFrontFacing();
+        if (before == after || !tile.isServerSide()) return;
+
+        Object hatch = tile.getMetaTileEntity();
+        if (!(hatch instanceof MTEHatch)) return;
+        boolean laser = hatch instanceof IConnectsToEnergyTunnel;
+        if (!laser && !(hatch instanceof IConnectsToDataPipe)) return;
+
+        // Drop any connection made on the temporary front, then check the final front.
+        refreshPipe(tile, before, laser);
+        refreshPipe(tile, after, laser);
+    }
+
+    private static void refreshPipe(IGregTechTileEntity tile, ForgeDirection side, boolean laser) {
+        if (side == null || side == ForgeDirection.UNKNOWN) return;
+        IGregTechTileEntity neighbor = tile.getIGregTechTileEntityAtSide(side);
+        if (neighbor == null) return;
+        Object pipe = neighbor.getMetaTileEntity();
+        // true keeps GT's recomputation local to this pipe. GT checks color and direction.
+        if (laser && pipe instanceof MTEPipeLaser) ((MTEPipeLaser) pipe).updateNetwork(true);
+        if (!laser && pipe instanceof MTEPipeData) ((MTEPipeData) pipe).updateNetwork(true);
+    }
 
     public static boolean skip(BlockSpec spec, boolean checkTiles) {
         return spec.skipWhenCopying() && !(checkTiles && InteropConstants.FMP_BLOCK.matches(spec.getBlock(), 0));
